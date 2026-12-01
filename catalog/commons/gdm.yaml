@@ -10,6 +10,7 @@ hooks:
         EROOT=${EROOT:-/}
 
         chown gdm:gdm -R /var/lib/gdm/
+        chwon gdm-greeter:gdm /var/lib/gdm-greeter/
 
 entrypoint:
   - /bin/bash
