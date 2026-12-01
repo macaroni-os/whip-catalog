@@ -18,22 +18,22 @@ hooks:
 
         disabled_repos=""
 
-        LUET_PKG=${LUET_PKG:-system/luet-geaaru-thin}
-        MOTTAINAI_REPO=${MOTTAINAI_REPO:-mottainai-stable}
+        ANISE_PKG=${LUET_PKG:-app-admin/anise}
+        MARK_REPO=${MARK_REPO:-mark}
 
-        einfo "Checking if ${LUET_PKG} is installed..."
-        out=$(luet s ${LUET_PKG} --installed)
+        einfo "Checking if ${MARK_PKG} is installed..."
+        out=$(anise s ${MARK_PKG} --installed)
         if [ "${out}" == "" ] ; then
-          eerror "Package ${LUET_PKG} seems not present."
-          eerror "Maybe you need set LUET_PKG env to system/luet-geaaru or"
-          eerror "system/luet-geaaru-testing?"
+          eerror "Package ${ANISE_PKG} seems not present."
+          eerror "Maybe you need set ANISE_PKG env to app-admin/anise or"
+          eerror "anise?"
           exit 1
         fi
 
         einfo "Searching repositories to disable temporary..."
-        for i in $(luet repo list --quiet) ; do
-        if [ $i != "${MOTTAINAI_REPO}" ] ; then
-          if [ $i != "geaaru-repo-index" ] ; then
+        for i in $(anise repo list --quiet) ; do
+        if [ $i != "${MARK_REPO}" ] ; then
+          if [ $i != "macaroni-repo-index" ] ; then
             disabled_repos="${disabled_repos} $i"
           fi
         fi
@@ -41,28 +41,28 @@ hooks:
 
         if [ "${disabled_repos}" != "" ] ; then
           einfo "Repositories to disable: ${disabled_repos}"
-          luet repo disable ${disabled_repos}
+          anise repo disable ${disabled_repos}
         fi
 
-        luet repo update || exit 1
+        anise repo update || exit 1
         # TODO: replace these steps with a specific command on PMS
 
-        # copy luet binary on tmp path
-        cp -f /usr/bin/luet /tmp/luet
+        # copy anise binary on tmp path
+        cp -f /usr/bin/anise /tmp/anise
 
-        einfo "Upgrading package ${LUET_PKG}..."
+        einfo "Upgrading package ${ANISE_PKG}..."
 
-        /tmp/luet rm -y --nodeps ${LUET_PKG}
-        /tmp/luet i -y --nodeps ${LUET_PKG}
+        /tmp/anise rm -y --nodeps ${ANISE_PKG}
+        /tmp/anise i -y --nodeps ${ANISE_PKG}
 
-        rm /tmp/luet
+        rm /tmp/anise
 
         if [ "${disabled_repos}" != "" ] ; then
           einfo "Re-enable repos ${disabled_repos}..."
-          luet repo enable ${disabled_repos}
+          anise repo enable ${disabled_repos}
         fi
 
-        luet cleanup
+        anise cleanup
 
         einfo "All done. Have you a good day!"
 
@@ -84,284 +84,7 @@ hooks:
           set -x
         fi
 
-        luet miner ri $(luet s --installed . )
-
-  upgrade2funtoo-next:
-    remediate: upgrade
-    check: system
-    description: |-
-      Upgrade Funtoo 1.4 rootfs to Funtoo Next release.
-    actions:
-      - |-
-        EROOT=${EROOT:-/}
-        SKIP_GRUB=${SKIP_GRUB:-0}
-        # Forcing console type for colors
-        CONSOLETYPE=${CONSOLETYPE:-tty}
-
-        source /etc/profile
-        source /lib/gentoo/functions.sh
-
-        is_macaroni_system=0
-
-        if [ -e /etc/macaroni/release ] ; then
-          is_macaroni_system=1
-        fi
-
-        if [ -n "${DEBUG}" ] ; then
-          set -x
-        fi
-
-        if [ "${is_macaroni_system}" = 1 ] ; then
-          einfo "System Detected:       Macaroni OS"
-        else
-          einfo "System Detected:       Funtoo OS"
-        fi
-        einfo ""
-        einfo "If system detection is wrong run CTRL+C!"
-        sleep 2
-
-        macaroni_sec=""
-        einfo "Checking if disable macaroni-security repo for now..."
-        if [ "$(luet repo list --quiet | grep macaroni-security | wc -l)" == "1" ] ; then
-          macaroni_sec=$(luet repo list --quiet --enabled | grep macaroni-security)
-        fi
-
-        if [ -n "${macaroni_sec}" ] ; then
-          einfo "Disabling repo ${macaroni_sec}..."
-          luet repo disable ${macaroni_sec}
-        fi
-
-        luet repo update || {
-          eerror "Error on upgrade repos. Process interrupted."
-          exit 1
-        }
-
-        einfo "====================================="
-        einfo "Reindex PMS database..."
-        einfo "====================================="
-        # Ensuring that the database is aligned
-        if [ -z "${SKIP_REINDEX}" ] ; then
-          luet database reindex
-        else
-          einfo "Reindex skipped."
-        fi
-
-        einfo "====================================="
-        einfo "Executing preliminary operations to fix upgrade process..."
-        einfo "====================================="
-        einfo "Removing binutils links and directories..."
-        # This is needed because at the moment luet interrupts
-        # the uninstall process when the files to remove are broken links.
-        rm -rvf /usr/x86_64-pc-linux-gnu/bin/*
-        rm -rvf /usr/x86_64-pc-linux-gnu/binutils-bin/
-        rm -rvf /usr/x86_64-pc-linux-gnu/lib/ldscripts
-
-        echo ""
-        echo ""
-        einfo "====================================="
-        einfo "Starting stage1 - upgrade deep..."
-        einfo "====================================="
-
-        _remove_pkgifinstalled() {
-          if [ "$(luet s -p $1 --installed | wc -l)" != "0" ] ; then
-            luet rm -y --nodeps $1
-          fi
-        }
-
-        # This is needed on upgrade Macaroni OS because we move to
-        # ed2k-ovmf-bin as default and net-misc/ntpt
-        _remove_pkgifinstalled "sys-firmware/ed2k-ovmf"
-        _remove_pkgifinstalled "net-misc/openntpd"
-        # We use sys-firmware/seabios-bin package.
-        _remove_pkgifinstalled "sys-firmware/seabios"
-
-        luet upgrade --deep -y || {
-          eerror "Error on stage1. Process interrupted."
-          exit 1
-        }
-        # TODO: coreutils and util-linux are not catched the
-        # first time because anise-portage-converter add them as conflicts
-        # in net-tools and procps packages. We need fix this in anise-portage-converter
-        luet upgrade -y
-
-        echo ""
-        echo ""
-
-        einfo "====================================="
-        einfo "Starting stage2 - Install the new LLVM (slot 13)..."
-        einfo "====================================="
-        luet i -y llvm
-        # Removing the configuration of llvm11 (must be added on finalize)
-        rm ${EROOT}/etc/ld.so.conf.d/06-llvm11.conf
-        macaronictl env-update
-
-        echo ""
-        echo ""
-
-        einfo "====================================="
-        einfo "Starting stage3 - reinstall all packages to ensure migration to Next"
-        einfo "====================================="
-        luet miner ri $(luet s --installed . )
-        macaronictl env-update
-
-        echo ""
-        echo ""
-
-        einfo "====================================="
-        einfo "Starting stage4 - Install GCC and new packages..."
-        einfo "====================================="
-        luet i -y gcc virtual/base elogind systemd-tmpfiles
-        if [ "${is_macaroni_system}" = "0" ] ; then
-          luet rm -y virtual/base virtual/sh sys-apps/opentmpfiles
-        else
-          luet rm -y sys-apps/opentmpfiles
-        fi
-
-        # Remove alsa broken links
-        if [ -d /etc/alsa/conf.d ] ; then
-          rm /etc/alsa/conf.d/10-speexrate.conf /etc/alsa/conf.d/60-speex.conf
-        fi
-
-        # Nokit kit no more available in Funtoo Next
-        if [ -e /etc/portage/repos.conf/ego-nokit ] ; then
-          rm /etc/portage/repos.conf/ego-nokit
-        fi
-
-        einfo "====================================="
-        einfo "Starting stage5 - Cleaning cache..."
-        einfo "====================================="
-        if [ -z "${SKIP_CLEANUP}" ] ; then
-          luet cleanup
-        fi
-
-        echo ""
-        echo ""
-        einfo "====================================="
-        einfo "Starting stage6 - Rebuilding initramfs images..."
-        einfo "====================================="
-        if [ "${SKIP_GRUB}" = "0" ] ; then
-          macaronictl kernel geninitrd --all --set-links --purge --grub
-        fi
-
-        echo ""
-        echo ""
-        einfo "====================================="
-        einfo "System upgraded correctly. "
-        einfo "Run 'macaronictl etc-update' to merge configs and"
-        einfo "run again the rebuild of initramfs if needed with:"
-        einfo "$> macaronictl kernel geninitrd --all --set-links --purge --grub"
-        echo ""
-        einfo "Please check /boot to verify that kernel is correctly installed."
-        einfo "If is not visible, try to install it with:"
-        einfo "$> anise i kernel-${branch}/macaroni-full kernel-${branch}/macaroni-modules"
-        einfo "====================================="
-
-  funtoo2macaroni:
-    remediate: upgrade
-    check: system
-    description: |-
-      Integrate Macaroni on Funtoo Next rootfs.
-    actions:
-      - |-
-        EROOT=${EROOT:-/}
-        SKIP_GRUB=${SKIP_GRUB:-0}
-        # Forcing console type for colors
-        CONSOLETYPE=${CONSOLETYPE:-tty}
-
-        source /etc/profile
-        source /lib/gentoo/functions.sh
-
-        if [ -n "${DEBUG}" ] ; then
-          set -x
-        fi
-
-        luet repo update || {
-          eerror "Error on upgrade repos. Process interrupted."
-          exit 1
-        }
-
-        einfo "====================================="
-        einfo "Executing preliminary operations to fix upgrade process..."
-        einfo "====================================="
-        einfo "Removing binutils links and directories..."
-        # This is needed because at the moment luet interrupts
-        # the uninstall process when the files to remove are broken links.
-        rm -rvf /usr/x86_64-pc-linux-gnu/bin/*
-        rm -rvf /usr/x86_64-pc-linux-gnu/binutils-bin/
-        rm -rvf /usr/x86_64-pc-linux-gnu/lib/ldscripts
-
-        echo ""
-        echo ""
-        einfo "====================================="
-        einfo "Starting stage1 - upgrade deep..."
-        einfo "====================================="
-        luet upgrade --deep -y || {
-          eerror "Error on stage1. Process interrupted."
-          exit 1
-        }
-        # TODO: coreutils and util-linux are not catched the
-        # first time because anise-portage-converter add them as conflicts
-        # in net-tools and procps packages. We need fix this in anise-portage-converter
-        luet upgrade -y
-
-        echo ""
-        echo ""
-
-        einfo "====================================="
-        einfo "Starting stage2 - Install the new LLVM (slot 13)..."
-        einfo "====================================="
-        luet i -y llvm
-        # Removing the configuration of llvm11 (must be added on finalize)
-        rm ${EROOT}/etc/ld.so.conf.d/06-llvm11.conf
-        macaronictl env-update
-
-        echo ""
-        echo ""
-
-        einfo "====================================="
-        einfo "Starting stage3 - reinstall all packages to ensure migration to Next"
-        einfo "====================================="
-        luet miner ri $(luet s --installed . )
-        macaronictl env-update
-
-        echo ""
-        echo ""
-
-        einfo "====================================="
-        einfo "Starting stage4 - Install GCC and new packages..."
-        einfo "====================================="
-        # the existing empty make.conf avoid setting of CHOST.
-        rm /etc/portage/make.conf
-        luet i -y gcc virtual/base elogind
-        luet rm -y virtual/base virtual/sh
-
-        einfo "====================================="
-        einfo "Starting stage5 - Cleaning cache..."
-        einfo "====================================="
-        if [ -z "${SKIP_CLEANUP}" ] ; then
-          luet cleanup
-        fi
-
-        echo ""
-        echo ""
-        einfo "====================================="
-        einfo "Starting stage6 - Rebuilding initramfs images..."
-        einfo "====================================="
-        if [ "${SKIP_GRUB}" = "0" ] ; then
-          macaronictl kernel geninitrd --all --set-links --purge --grub
-        fi
-
-        # It seems a container image issue
-        locale-gen
-
-        echo ""
-        echo ""
-        einfo "====================================="
-        einfo "System upgraded correctly. "
-        einfo "Run 'macaronictl etc-update' to merge configs and"
-        einfo "run again the rebuild of initramfs if needed with:"
-        einfo "$> macaronictl kernel geninitrd --all --set-links --purge --grub"
-        einfo "====================================="
+        anise miner ri $(anise s --installed . )
 
 entrypoint:
   - /bin/bash
