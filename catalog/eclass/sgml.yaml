@@ -177,7 +177,7 @@ hooks:
     check: sgml-catalog
     description: |
       Rebuild the SGML catalog for all installed packages.
-      It uses luet and pkgs-checker and jq
+      It uses anise and pkgs-checker and jq
 
     actions:
       - |-
@@ -255,7 +255,7 @@ hooks:
           local category=""
 
           # Check if the package is installed
-          local inst=$(luet s --installed -p ${pkg} | wc -l)
+          local inst=$(anise s --installed -p ${pkg} | wc -l)
 
           if [ $inst -eq 0 ] ; then
             return
@@ -263,10 +263,10 @@ hooks:
 
           category=$(pkgs-checker pkg info ${pkg} | grep "^category:" | awk '{ print $2}')
           name=$(pkgs-checker pkg info ${pkg} | grep "^name:" | awk '{ print $2}')
-          version=$(luet s --installed -p ${pkg} -o json | jq .stones[0].version -r)
+          version=$(anise s --installed -p ${pkg} -o json | jq .stones[0].version -r)
 
           # NOTE: Instead of to use slot we could just use the package version
-          #       with luet s --installed $pkg -o json | jq .stones[0].version
+          #       with anise s --installed $pkg -o json | jq .stones[0].version
           local slot=${category/app-text-}
           if [ "${slot}" = "app-text" ] ; then
             slot=0
